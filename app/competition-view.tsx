@@ -20,20 +20,24 @@ const teams = [
 
 // Gespeeld, gewonnen, gelijk, verloren, punten, voor, tegen, punten in mindering.
 const standings = [
-  [3, 2, 1, 0, 7, 9, 6, 0],
-  [2, 2, 0, 0, 6, 15, 4, 0],
-  [2, 2, 0, 0, 6, 6, 3, 0],
-  [3, 2, 0, 1, 6, 19, 8, 0],
-  [3, 1, 0, 2, 3, 11, 19, 0],
-  [3, 1, 0, 2, 3, 12, 21, 0],
-  [3, 0, 1, 2, 1, 7, 11, 0],
-  [3, 0, 0, 3, 0, 6, 13, 0],
+  [5, 3, 1, 1, 10, 13, 10, 0],
+  [4, 3, 0, 1, 9, 21, 12, 0],
+  [4, 3, 0, 1, 9, 17, 10, 0],
+  [5, 4, 0, 1, 12, 33, 16, 0],
+  [5, 1, 0, 4, 3, 13, 33, 0],
+  [4, 1, 0, 3, 3, 13, 24, 0],
+  [4, 0, 1, 3, 1, 11, 21, 0],
+  [5, 2, 0, 3, 6, 24, 19, 0],
 ] as const;
+
+const standingsOrder = [3, 0, 1, 2, 7, 5, 4, 6] as const;
 
 const clubCodes = ['BBKX38Z', 'BBKV43N', 'BBKS313', 'BBKT01T', 'BBKW37T', 'BBKS67I', 'BBKS11V', 'BBKR65B'];
 const brakkenstein = 1;
 
 const matchDays = [
+  { date: '2026-11-21', matches: [[7, 8, 2, 4], [2, 5, 7, 3], [1, 3, 1, 0]] },
+  { date: '2026-11-14', matches: [[7, 10, 4, 6], [0, 3, 1, 5], [4, 0, 6, 2], [3, 7, 3, 1]] },
   { date: '2026-11-07', matches: [[1, 10, 2, 4], [2, 3, 1, 7], [6, 2, 2, 0], [5, 1, 10, 3]] },
   { date: '2026-10-31', matches: [[7, 2, 5, 1], [2, 3, 2, 6], [3, 3, 4, 0], [4, 8, 6, 5]] },
   { date: '2026-10-28', matches: [[0, 3, 1, 4]] },
@@ -171,6 +175,7 @@ export default function CompetitionView({ opponents, ownTeam, savedMatches, onOp
   const displayedTeams = archived?.teams ?? teams;
   const displayedDays = archived?.matchDays ?? matchDays;
   const displayedStandings = archived?.standings ?? standings;
+  const displayedOrder: readonly number[] = archived ? displayedTeams.map((_, index) => index) : standingsOrder;
   const ownKey = teamKey(`${ownTeam.club} ${ownTeam.team}`);
   const logos = new Map<string, string>();
   for (const { club, team, logo } of [ownTeam, ...opponents]) {
@@ -257,9 +262,9 @@ export default function CompetitionView({ opponents, ownTeam, savedMatches, onOp
           <thead><tr><th scope="col">#</th><th scope="col">Team</th>
             {columns.map(([label, title]) => <th scope="col" key={label} title={title}>{label}</th>)}
           </tr></thead>
-          <tbody>{displayedStandings.map((row, index) => <tr key={displayedTeams[index]}>
-            <td>{index + 1}</td><th scope="row">{renderTeam(index)}</th>
-            {row.map((value, column) => <td key={columns[column][0]}>{column === 4 ? <strong>{value}</strong> : value}</td>)}
+          <tbody>{displayedOrder.map((teamIndex, index) => <tr key={displayedTeams[teamIndex]}>
+            <td>{index + 1}</td><th scope="row">{renderTeam(teamIndex)}</th>
+            {displayedStandings[teamIndex].map((value, column) => <td key={columns[column][0]}>{column === 4 ? <strong>{value}</strong> : value}</td>)}
           </tr>)}</tbody>
         </table>
       </div>
