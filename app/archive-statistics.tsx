@@ -1,0 +1,191 @@
+import { useState } from 'react';
+import styles from './competition-view.module.css';
+
+export type ArchiveGoal = { name: string; count: number; route?: string };
+export type ArchiveQuarter = {
+  number: number | null;
+  minutes: number;
+  lineup: { name: string; line: string; position: string }[];
+  goals: ArchiveGoal[] | null;
+  for: number | null;
+  against: number | null;
+  formation?: string;
+};
+export type ArchiveMatch = {
+  id: string;
+  date: string;
+  season: string;
+  team: string;
+  opponent: string;
+  location: 'home' | 'away' | '';
+  period?: string;
+  for: number;
+  against: number;
+  completeRegistration: boolean;
+  competition?: string;
+  unfinished?: boolean;
+  quarters: ArchiveQuarter[];
+};
+
+export const playerKey = (name: string) => name.trim().toLocaleLowerCase('nl');
+export const matchTitle = (match: ArchiveMatch) => match.location === 'away'
+  ? `${match.opponent} – ${match.team}` : `${match.team} – ${match.opponent}`;
+export const result = (match: ArchiveMatch) => match.location === 'away'
+  ? `${match.against}–${match.for}` : `${match.for}–${match.against}`;
+
+const number = new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 2 });
+const display = (value: number | null) => value === null ? '—' : number.format(value);
+const sum = (values: (number | null)[]) => values.every(value => value === null)
+  ? null : values.reduce<number>((total, value) => total + (value ?? 0), 0);
+const fieldLines = ['Verdediging', 'Middenveld', 'Aanval', 'Middenveld / aanval'];
+const summaryLine = (line: string) => line.endsWith(' middenveld') ? 'Middenveld' : line;
+const goalsForPlayer = (quarter: ArchiveQuarter, player: string) => quarter.goals?.reduce(
+  (total, goal) => total + (playerKey(goal.name) === player ? goal.count : 0), 0
+) ?? null;
+
+function Table({ headers, rows }: { headers: string[]; rows: { key: string; cells: React.ReactNode[] }[] }) {
+  return <div className={styles.tableScroll}>
+    <table className={styles.standings}>
+      <thead><tr>{headers.map(header => <th key={header} scope="col">{header}</th>)}</tr></thead>
+      <tbody>{rows.map(row => <tr key={row.key}>{row.cells.map((cell, index) =>
+        index === 0 ? <th key={index} scope="row">{cell}</th> : <td key={index}>{cell}</td>
+      )}</tr>)}</tbody>
+    </table>
+    {!rows.length && <div className="empty">Geen gegevens voor deze selectie.</div>}
+  </div>;
+}
+
+export function ArchiveTeamStatistics({ matches, onPlayer }: { matches: ArchiveMatch[]; onPlayer: (key: string) => void }) {
+  const [sort, setSort] = useState({ column: 1, descending: true });
+  const columns = ['Speler', 'Goals', 'Minuten gespeeld', 'Keeper', ...fieldLines, 'Goals per 60 veldmin.'];
+  const rows = archivePlayers(matches).map(([key, name]) => {
+    const playerMatches = key === 'noud' ? matches.filter(match => match.completeRegistration) : matches;
+    const quarters = playerMatches.flatMap(match => match.quarters);
+    const played = quarters.flatMap(quarter => {
+      const position = quarter.lineup.find(entry => playerKey(entry.name) === key);
+      return position && position.line !== 'Bank' ? [{ quarter, line: summaryLine(position.line) }] : [];
+    });
+    const minutes = (lines: string[]) => played.length ? played.reduce((total, entry) =>
+      total + (lines.includes(entry.line) ? entry.quarter.minutes : 0), 0) : null;
+    const covered = played.filter(entry => fieldLines.includes(entry.line) && entry.quarter.goals !== null);
+    const fieldMinutes = covered.reduce((total, entry) => total + entry.quarter.minutes, 0);
+    const rate = fieldMinutes ? covered.reduce((total, entry) => total + (goalsForPlayer(entry.quarter, key) ?? 0), 0) * 60 / fieldMinutes : null;
+    const goals = sum(playerMatches.filter(match => match.quarters.some(quarter =>
+      quarter.lineup.some(entry => playerKey(entry.name) === key) ||
+      quarter.goals?.some(goal => playerKey(goal.name) === key)
+    )).flatMap(match => match.quarters.map(quarter => goalsForPlayer(quarter, key))));
+    const values = [name, goals, sum(played.map(entry => entry.quarter.minutes)), minutes(['Keeper']),
+      ...fieldLines.map(line => minutes([line])), rate];
+    return { key, values };
+  }).sort((a, b) => {
+    const first = a.values[sort.column], second = b.values[sort.column];
+    if (first === null || second === null) return Number(first === null) - Number(second === null);
+    const difference = typeof first === 'string' ? first.localeCompare(String(second), 'nl') : first - Number(second);
+    return (sort.descending ? -difference : difference) || String(a.values[0]).localeCompare(String(b.values[0]), 'nl');
+  });
+  return <>
+    <p>Alle seizoenen samen. Minuten zijn gebaseerd op geregistreerde posities. Het tempo per 60 minuten telt veldkwarten met een doelpuntenregistratie. Wedstrijdtotaal zonder kwartverdeling telt mee bij Goals.</p>
+    <p>Bij Noud telt dit overzicht alleen wedstrijden met vier geregistreerde opstellingen en een volledige doelpuntenregistratie. Zijn persoonlijke statistieken bevatten ook de extra registraties.</p>
+    <div className={styles.tableScroll}><table className={styles.standings}>
+      <thead><tr>{columns.map((label, index) => <th key={label} scope="col"
+        aria-sort={sort.column === index ? (sort.descending ? 'descending' : 'ascending') : 'none'}>
+        <button type="button" className="secondary small-button" onClick={() =>
+          setSort({ column: index, descending: sort.column === index ? !sort.descending : index !== 0 })}>
+          {label}{sort.column === index && (sort.descending ? ' ▼' : ' ▲')}
+        </button>
+      </th>)}</tr></thead>
+      <tbody>{rows.map(({ key, values: [name, ...values] }) => <tr key={key}>
+        <th scope="row"><button type="button" className="secondary small-button" onClick={() => onPlayer(key)}>{name}</button></th>
+        {values.map((value, index) => <td key={index}>{display(value as number | null)}</td>)}
+      </tr>)}</tbody>
+    </table></div>
+  </>;
+}
+
+export function archivePlayers(matches: ArchiveMatch[]) {
+  const names = new Map<string, string>();
+  for (const match of matches) for (const quarter of match.quarters) {
+    for (const { name } of [...quarter.lineup, ...(quarter.goals ?? [])]) {
+      if (name && name !== 'eigen doelpunt') names.set(playerKey(name), name);
+    }
+  }
+  return [...names].sort((a, b) => a[1].localeCompare(b[1], 'nl'));
+}
+
+const initialFilters = { seizoen: '', locatie: '', tegenstander: '', periode: '', formatie: '', wedstrijden: '' };
+const tabs = ['Wedstrijden', 'Posities', 'Combinaties', 'Goals'] as const;
+
+export function ArchivePlayerStatistics({ matches, player }: { matches: ArchiveMatch[]; player: string }) {
+  const [filters, setFilters] = useState(initialFilters);
+  const [tab, setTab] = useState<(typeof tabs)[number]>('Wedstrijden');
+  const options = (values: (string | undefined)[]) => [...new Set(values.filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, 'nl'));
+  const fields = {
+    seizoen: options(matches.map(match => match.season)).reverse(),
+    locatie: ['Thuis', 'Uit'],
+    tegenstander: options(matches.map(match => match.opponent)),
+    periode: options(matches.map(match => match.period)),
+    formatie: options(matches.flatMap(match => match.quarters.map(quarter => quarter.formation))),
+    wedstrijden: ['Laatste 5', 'Laatste 10'],
+  };
+  const matching = matches.filter(match =>
+    (!filters.seizoen || match.season === filters.seizoen) &&
+    (!filters.locatie || match.location === (filters.locatie === 'Thuis' ? 'home' : 'away')) &&
+    (!filters.tegenstander || match.opponent === filters.tegenstander) &&
+    (!filters.periode || match.period === filters.periode)
+  ).map(match => ({
+    ...match,
+    quarters: match.quarters.filter(quarter => !filters.formatie || quarter.formation === filters.formatie),
+  })).filter(match => match.quarters.some(quarter =>
+    quarter.lineup.some(entry => playerKey(entry.name) === player && entry.line !== 'Bank') ||
+    (goalsForPlayer(quarter, player) ?? 0) > 0
+  )).sort((a, b) => b.date.localeCompare(a.date));
+  const selected = filters.wedstrijden ? matching.slice(0, Number(filters.wedstrijden.split(' ')[1])) : matching;
+  const positions = new Map<string, ArchiveQuarter[]>();
+  const combinations = new Map<string, ArchiveQuarter[]>();
+  const append = (map: Map<string, ArchiveQuarter[]>, key: string, quarter: ArchiveQuarter) =>
+    map.set(key, [...(map.get(key) ?? []), quarter]);
+  for (const match of selected) for (const quarter of match.quarters) {
+    const position = quarter.lineup.find(entry => playerKey(entry.name) === player && entry.line !== 'Bank');
+    if (!position) continue;
+    append(positions, position.position, quarter);
+    const teammates = quarter.lineup.filter(entry => entry.line === position.line && playerKey(entry.name) !== player)
+      .map(entry => entry.name).sort();
+    if (teammates.length) append(combinations, `${position.line} · ${teammates.join(', ')}`, quarter);
+  }
+  const totals = (quarters: ArchiveQuarter[]) => [
+    quarters.length, display(sum(quarters.map(quarter => quarter.minutes))),
+    display(sum(quarters.map(quarter => goalsForPlayer(quarter, player)))),
+    display(sum(quarters.map(quarter => quarter.for))), display(sum(quarters.map(quarter => quarter.against))),
+  ];
+  return <>
+    <section className="stats-filters"><header><b>Filters</b>
+      <button type="button" className="secondary" onClick={() => setFilters(initialFilters)}>Herstel</button>
+    </header><div>{(Object.keys(fields) as (keyof typeof fields)[]).map(field =>
+      <label key={field}>{field === 'locatie' ? 'Thuis/uit' : field}
+        <select value={filters[field]} onChange={event => setFilters({ ...filters, [field]: event.target.value })}>
+          <option value="">Alles</option>{fields[field].map(value => <option key={value}>{value}</option>)}
+        </select>
+      </label>)}</div></section>
+    <div className="stats-tabs">{tabs.map(value => <button key={value} type="button"
+      className={value === tab ? 'active' : ''} aria-pressed={value === tab} onClick={() => setTab(value)}>{value}</button>)}</div>
+    {tab === 'Wedstrijden' && <Table headers={['Wedstrijd', 'Datum', 'Uitslag', 'Minuten', 'Goals']} rows={selected.map(match => ({
+      key: match.id, cells: [matchTitle(match), match.date, result(match), display(sum(match.quarters.filter(quarter =>
+        quarter.lineup.some(entry => playerKey(entry.name) === player && entry.line !== 'Bank')
+      ).map(quarter => quarter.minutes))), display(sum(match.quarters.map(quarter => goalsForPlayer(quarter, player))))],
+    }))} />}
+    {(tab === 'Posities' || tab === 'Combinaties') && <>
+      <p>Voor en tegen tellen de geregistreerde kwartscores bij deze positie of combinatie.</p>
+      <Table headers={[tab === 'Posities' ? 'Positie' : 'Linie en medespelers', 'Kwarten', 'Minuten', 'Goals', 'Voor', 'Tegen']}
+        rows={[...(tab === 'Posities' ? positions : combinations)].sort((a, b) => b[1].length - a[1].length)
+          .map(([key, quarters]) => ({ key, cells: [key, ...totals(quarters)] }))} />
+    </>}
+    {tab === 'Goals' && <Table headers={['Wedstrijd', 'Datum', 'Kwart', 'Positie', 'Totstandkoming', 'Goals']}
+      rows={selected.flatMap(match => match.quarters.flatMap(quarter =>
+        (quarter.goals ?? []).filter(goal => playerKey(goal.name) === player && goal.count > 0).map((goal, index) => ({
+          key: `${match.id}-${quarter.number}-${index}`, cells: [matchTitle(match), match.date,
+            quarter.number ?? '—', quarter.lineup.find(entry => playerKey(entry.name) === player)?.position ?? '—',
+            goal.route ?? '—', goal.count],
+        }))
+      ))} />}
+  </>;
+}

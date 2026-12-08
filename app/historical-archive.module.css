@@ -1,0 +1,53 @@
+.archive {
+  margin-top: 12px;
+}
+
+.archive .details {
+  padding: 8px 12px;
+  white-space: normal;
+  text-align: left;
+}
+
+.details p {
+  margin: 4px 0 8px;
+}
+
+.scoreRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 4px 0;
+  font-size: 11px;
+}
+
+.scoreRow strong {
+  white-space: nowrap;
+}
+
+.pitch {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  gap: 8px;
+  padding: 12px 4px;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-evenly;
+  gap: 4px;
+  z-index: 1;
+}
+
+.line :global(.player) {
+  position: relative;
+  transform: none;
+  width: auto;
+  min-width: 46px;
+}
+
+.mixedPosition {
+  background: linear-gradient(90deg, #39a86b 50%, #e0a916 50%);
+}
