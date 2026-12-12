@@ -21,19 +21,22 @@ const teams = [
 // Gespeeld, gewonnen, gelijk, verloren, punten, voor, tegen, punten in mindering.
 const standings = [
   [6, 3, 1, 2, 10, 15, 13, 0],
-  [5, 4, 0, 1, 12, 35, 15, 0],
-  [5, 4, 0, 1, 12, 25, 12, 0],
-  [6, 4, 0, 2, 12, 35, 19, 0],
+  [6, 4, 1, 1, 13, 39, 19, 0],
+  [6, 4, 1, 1, 13, 29, 16, 0],
+  [7, 4, 1, 2, 13, 39, 23, 0],
   [6, 2, 0, 4, 6, 16, 35, 0],
-  [5, 1, 0, 4, 3, 15, 32, 0],
-  [5, 0, 1, 4, 1, 14, 35, 0],
-  [6, 3, 0, 3, 9, 27, 21, 0],
+  [6, 1, 0, 5, 3, 18, 36, 0],
+  [6, 1, 1, 4, 4, 18, 38, 0],
+  [7, 3, 1, 3, 10, 31, 25, 0],
 ] as const;
 
 const standingsOrder = teams.map((_, index) => index).sort((a, b) => {
   const first = standings[a];
   const second = standings[b];
+  const firstDroppedPoints = first[0] * 3 - first[4];
+  const secondDroppedPoints = second[0] * 3 - second[4];
   return second[4] - first[4] ||
+    firstDroppedPoints - secondDroppedPoints ||
     (second[5] - second[6]) - (first[5] - first[6]) ||
     second[5] - first[5];
 });
@@ -42,6 +45,9 @@ const clubCodes = ['BBKX38Z', 'BBKV43N', 'BBKS313', 'BBKT01T', 'BBKW37T', 'BBKS6
 const brakkenstein = 1;
 
 const matchDays: { date: string; round?: number; matches: number[][] }[] = [
+  { date: '2026-12-12', round: 8, matches: [[1, 4, 4, 2]] },
+  { date: '2026-12-12', round: 12, matches: [[6, 4, 3, 5]] },
+  { date: '2026-12-12', round: 13, matches: [[3, 4, 4, 7]] },
   { date: '2026-12-05', round: 14, matches: [[7, 3, 2, 0], [2, 8, 2, 5], [4, 3, 2, 3], [1, 14, 3, 6]] },
   { date: '2026-11-21', matches: [[7, 8, 2, 4], [2, 5, 7, 3], [1, 3, 1, 0]] },
   { date: '2026-11-14', matches: [[7, 10, 4, 6], [0, 3, 1, 5], [4, 0, 6, 2], [3, 7, 3, 1]] },
@@ -89,7 +95,7 @@ const competitionHistory: readonly ArchivedCompetition[] = [{
   id: '2026-2027-2',
   year: '2026/2027',
   period: 2,
-  archivedAt: '2026-12-08',
+  archivedAt: '2026-12-12',
   teams,
   clubCodes,
   matchDays,
@@ -241,7 +247,7 @@ export default function CompetitionView({ opponents, ownTeam, savedMatches, onOp
       </nav>
     </section>}
     {displayedTab === 'Uitslagen' && displayedDays.map(({ date, round, matches }) =>
-      <section className={`dashboard-card ${styles.card}`} key={date}>
+      <section className={`dashboard-card ${styles.card}`} key={`${date}-${round ?? ''}`}>
         <header><h2>{new Intl.DateTimeFormat('nl-NL', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(date))}{round && ` · ${round}e ronde`}</h2></header>
         <ul className={styles.results}>
           {matches.map(([home, goalsHome, goalsAway, away]) => {
