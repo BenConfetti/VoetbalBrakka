@@ -141,6 +141,16 @@ export function ArchiveScoreStatistics({ matches }: { matches: ArchiveMatch[] })
 }
 
 function PositionScoreCharts({ matches }: { matches: ArchiveMatch[] }) {
+  const [balanceFilter, setBalanceFilter] = useState('all');
+  const [excludedSeasons, setExcludedSeasons] = useState<string[]>([]);
+  const [matchChoices, setMatchChoices] = useState<Record<string, boolean>>({});
+  const seasons = [...new Set(matches.map(match => match.season))].sort().reverse();
+  const availableMatches = matches.filter(match => !excludedSeasons.includes(match.season))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const isSelected = (match: ArchiveMatch) => matchChoices[match.id] ??
+    !(match.date === '2026-09-05' && /de\s+treffers/i.test(match.opponent) &&
+      Math.min(match.for, match.against) === 1 && Math.max(match.for, match.against) === 19);
+  const selectedMatches = availableMatches.filter(isSelected);
   const lines = [
     ['Keeper', 'Keeper', '#555'],
     ['Verdediging', 'Verdediger', '#3077c9'],
@@ -149,7 +159,7 @@ function PositionScoreCharts({ matches }: { matches: ArchiveMatch[] }) {
   ] as const;
   type Point = { name: string; quarters: number; scored: number; conceded: number };
   const groups = new Map<string, Map<string, Point>>(lines.map(([line]) => [line, new Map()]));
-  for (const match of matches) for (const quarter of match.quarters) {
+  for (const match of selectedMatches) for (const quarter of match.quarters) {
     if (quarter.number === null || quarter.for === null || quarter.against === null) continue;
     const seen = new Set<string>();
     for (const entry of quarter.lineup) {
@@ -175,36 +185,87 @@ function PositionScoreCharts({ matches }: { matches: ArchiveMatch[] }) {
   const xMax = Math.max(1, ...allPoints.map(point => Math.ceil(point.scored / point.quarters)));
   const yMax = Math.max(1, ...allPoints.map(point => Math.ceil(point.conceded / point.quarters)));
   const x = (value: number) => 63 + value / xMax * 329;
-  const y = (value: number) => 25 + value / yMax * 177;
+  const y = (value: number) => 20 + value / yMax * 116;
+  const visible = (balance: number) => balanceFilter === 'all' ||
+    (balanceFilter === 'positive' && balance > 0) ||
+    (balanceFilter === 'zero' && balance === 0) ||
+    (balanceFilter === 'negative' && balance < 0);
   return <section>
     <h3>Gemiddelde kwartscore per positie</h3>
-    <p>Alle afgelopen wedstrijden, minimaal 10 kwarten per speler op die positie met doelpunten voor én tegen geregistreerd. De gecombineerde Excel-positie Middenveld / aanval is niet eenduidig en telt hier niet mee.</p>
-    <div className={archiveStyles.scatterGrid}>{charts.map(({ label, color, points }) =>
+    <p>Minimaal 10 kwarten per speler op die positie binnen de selectie, met doelpunten voor én tegen geregistreerd. De gecombineerde Excel-positie Middenveld / aanval telt hier niet mee.</p>
+    <div className={archiveStyles.scatterFilters}>
+      <details>
+        <summary>Seizoenen ({seasons.length - excludedSeasons.length}/{seasons.length})</summary>
+        <div className={archiveStyles.scatterOptions}>{seasons.map(season => <label key={season}>
+          <input type="checkbox" checked={!excludedSeasons.includes(season)} onChange={event => {
+            const checked = event.target.checked;
+            setExcludedSeasons(previous => checked ? previous.filter(value => value !== season) : [...previous, season]);
+          }} />{season}
+        </label>)}</div>
+      </details>
+      <details>
+        <summary>Wedstrijden ({selectedMatches.length}/{availableMatches.length})</summary>
+        <div className={archiveStyles.scatterOptions}>
+          {availableMatches.length === 0 && <p>Selecteer eerst een seizoen.</p>}
+          {availableMatches.map(match => <label key={match.id}>
+            <input type="checkbox" checked={isSelected(match)} onChange={event => {
+              const checked = event.target.checked;
+              setMatchChoices(previous => ({ ...previous, [match.id]: checked }));
+            }} />{match.date} · {matchTitle(match)} · {result(match)}
+          </label>)}
+        </div>
+      </details>
+    <label>Doelsaldo <select value={balanceFilter} onChange={event => setBalanceFilter(event.target.value)}>
+      <option value="all">Alle spelers</option>
+      <option value="positive">Positief</option>
+      <option value="zero">Gelijk aan nul</option>
+      <option value="negative">Negatief</option>
+    </select></label>
+    </div>
+    <div className={archiveStyles.scatterGrid}>{charts.map(({ label, color, points }) => {
+      const filtered = points.filter(point => visible(point.scored - point.conceded))
+        .sort((a, b) => (b.scored - b.conceded) / b.quarters - (a.scored - a.conceded) / a.quarters);
+      const labels: { x: number; y: number; width: number }[] = [];
+      return (
       <article key={label}>
         <h4>{label}</h4>
-        <svg viewBox="0 0 425 245" role="img" aria-label={`Gemiddelde teamgoals voor en tegen per kwart als ${label.toLowerCase()}. Exacte waarden staan onder het diagram.`}>
+        <svg viewBox="0 0 425 175" role="img" aria-label={`Gemiddelde teamgoals voor en tegen per kwart als ${label.toLowerCase()}. Exacte waarden staan onder het diagram.`}>
           {[0, 1, 2, 3, 4].map(tick => {
             const gx = x(xMax * tick / 4), gy = y(yMax * tick / 4);
             return <g key={tick} fontSize="10" fill="currentColor">
-              <path d={`M${gx} 25V202 M63 ${gy}H392`} stroke="var(--line)" />
-              <text x={gx} y="216" textAnchor="middle">{number.format(xMax * tick / 4)}</text>
+              <path d={`M${gx} 20V136 M63 ${gy}H392`} stroke="var(--line)" />
+              <text x={gx} y="150" textAnchor="middle">{number.format(xMax * tick / 4)}</text>
               <text x="54" y={gy + 3} textAnchor="end">{number.format(yMax * tick / 4)}</text>
             </g>;
           })}
-          <text x="227" y="239" fontSize="11" textAnchor="middle">Doelpunten voor / kwart →</text>
-          <text transform="translate(16 113) rotate(-90)" fontSize="11" textAnchor="middle">Doelpunten tegen / kwart</text>
-          {points.map((point, index) => <g key={point.name} transform={`translate(${x(point.scored / point.quarters)} ${y(point.conceded / point.quarters)})`}>
+          <text x="227" y="170" fontSize="11" textAnchor="middle">Doelpunten voor / kwart →</text>
+          <text transform="translate(16 78) rotate(-90)" fontSize="11" textAnchor="middle">Doelpunten tegen / kwart</text>
+          {filtered.map(point => {
+            const px = x(point.scored / point.quarters), py = y(point.conceded / point.quarters);
+            const width = Math.min(290, point.name.length * 6 + 4);
+            const candidates = [0, -12, 12, -24, 24, -36, 36, -48, 48].flatMap(offset =>
+              [px + 7, px - width - 7].map(left => ({
+                x: Math.max(61, Math.min(414 - width, left)), y: Math.max(12, Math.min(134, py + offset)), width,
+              })));
+            const tag = candidates.find(candidate => labels.every(other =>
+              Math.abs(candidate.y - other.y) >= 11 || candidate.x + width <= other.x || other.x + other.width <= candidate.x
+            )) ?? candidates[0];
+            labels.push(tag);
+            return <g key={point.name}>
             <title>{point.name} · {point.quarters} kwarten · {number.format(point.scored / point.quarters)} voor · {number.format(point.conceded / point.quarters)} tegen</title>
-            <circle r="8" fill={color} stroke="white" />
-            <text fill="white" textAnchor="middle" y="3" fontSize="8">{index + 1}</text>
-          </g>)}
+            <line x1={px} y1={py} x2={tag.x > px ? tag.x : tag.x + width} y2={tag.y} stroke={color} opacity=".55" />
+            <circle cx={px} cy={py} r="4" fill={color} stroke="white" />
+            <text x={tag.x} y={tag.y + 3} fontSize="10" fontWeight="600" fill="currentColor"
+              stroke="white" strokeWidth="2.5" paintOrder="stroke">{point.name}</text>
+          </g>; })}
         </svg>
-        <Table headers={['Speler', 'Kwarten', 'Gem. voor', 'Gem. tegen']} rows={points.map((point, index) => ({
+        <Table headers={['Speler', 'Kwarten', 'Gem. voor', 'Gem. tegen', 'Saldo/kw.']} rows={filtered.map(point => ({
           key: point.name,
-          cells: [`${index + 1}. ${point.name}`, point.quarters, number.format(point.scored / point.quarters), number.format(point.conceded / point.quarters)],
+          cells: [point.name, point.quarters, number.format(point.scored / point.quarters), number.format(point.conceded / point.quarters),
+            number.format((point.scored - point.conceded) / point.quarters)],
         }))} />
       </article>
-    )}</div>
+    ); })}</div>
   </section>;
 }
 

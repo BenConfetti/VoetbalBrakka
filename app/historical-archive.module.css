@@ -61,3 +61,9 @@
 .scatterGrid article { min-width: 0; border: 1px solid var(--line); padding: 8px; }
 .scatterGrid h4 { margin: 0; }
 .scatterGrid svg { display: block; width: 100%; }
+.scatterFilters { display: flex; flex-wrap: wrap; align-items: start; gap: 8px; margin: 8px 0; }
+.scatterFilters details { max-width: 100%; padding: 6px 8px; border: 1px solid var(--line); }
+.scatterFilters summary { cursor: pointer; }
+.scatterOptions { display: grid; gap: 4px; max-height: 225px; overflow: auto; margin-top: 6px; }
+.scatterOptions label { display: flex; align-items: baseline; gap: 6px; }
+.scatterOptions input { width: auto; }
