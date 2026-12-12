@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArchivePlayerStatistics, ArchiveTeamStatistics, archivePlayers, matchTitle, result } from './archive-statistics';
+import { ArchivePlayerStatistics, ArchiveScoreStatistics, ArchiveTeamStatistics, archivePlayers, matchTitle, result } from './archive-statistics';
 import type { ArchiveMatch, ArchiveQuarter } from './archive-statistics';
 import source from './historical-football.json';
 import styles from './competition-view.module.css';
@@ -126,7 +126,7 @@ export default function HistoricalArchive({ currentMatches, currentSeason }: { c
   const goalsAgainst = finished.reduce((total, match) => total + match.against, 0);
   return <section className={`dashboard-card ${archiveStyles.archive}`}>
     <header><h2>Data uit vorige seizoenen</h2></header>
-    <nav className="stats-tabs" aria-label="Historisch archief">{['Wedstrijden', 'Spelersoverzicht', 'Spelerstatistieken'].map(value =>
+    <nav className="stats-tabs" aria-label="Historisch archief">{['Wedstrijden', 'Spelersoverzicht', 'Spelerstatistieken', 'Overige statistieken'].map(value =>
       <button type="button" key={value} className={tab === value ? 'active' : ''} aria-pressed={tab === value}
         onClick={() => { setTab(value); setOpenRow(null); }}>{value}</button>)}</nav>
     {tab === 'Spelersoverzicht' && <ArchiveTeamStatistics matches={finishedMatches} onPlayer={key => {
@@ -138,6 +138,9 @@ export default function HistoricalArchive({ currentMatches, currentSeason }: { c
       </select></label>
       <ArchivePlayerStatistics key={player || players[0]?.[0]} matches={finishedMatches} player={player || players[0]?.[0] || ''} />
     </div>}
+    {tab === 'Overige statistieken' && <div className={archiveStyles.details}>
+      <ArchiveScoreStatistics matches={finishedMatches} />
+    </div>}
     {tab === 'Wedstrijden' && (activeMatch ? <div className={archiveStyles.details}>
       <button type="button" className="secondary" onClick={() => setOpenRow(null)}>← Terug naar wedstrijden</button>
       <MatchDetails match={activeMatch} />
@@ -148,7 +151,6 @@ export default function HistoricalArchive({ currentMatches, currentSeason }: { c
         {seasons.map(value => <option key={value}>{value}</option>)}
       </select></label>
       <p>{finished.length} afgelopen wedstrijden · {wins} gewonnen · {draws} gelijk · {finished.length - wins - draws} verloren · {goalsFor} voor · {goalsAgainst} tegen</p>
-      <p>De thuisploeg staat eerst. Bij een onbekende locatie staat Brakkenstein eerst.</p>
     </div>
     <div className={styles.tableScroll} role="region" aria-label="Historische uitslagen" tabIndex={0}>
       <table className={styles.standings}>

@@ -174,6 +174,12 @@ function archiveAppMatches(data: State): ArchiveMatch[] {
       location: match.location, period: match.period ? String(match.period) : undefined,
       competition: match.matchType === 'friendly' ? 'Oefenwedstrijd' : match.matchType === 'cup' ? 'Bekerwedstrijd' : match.league,
       for: score.own, against: score.opponent,
+      goalSteps: match.goals.every(goal => Number.isInteger(goal.quarter) && goal.quarter >= 1 && goal.quarter <= 4)
+        ? match.goals.map(goal => ({
+          quarter: goal.quarter,
+          difference: (goal.ownGoal ? goal.team === 'opponent' : goal.team === 'own') ? 1 : -1,
+        }))
+        : undefined,
       unfinished: match.status !== 'finished',
       completeRegistration: match.quarters.length === 4 && match.quarters.every(quarter => {
         const lineup = Object.values(quarter.slots).filter(id => players.has(id));

@@ -51,3 +51,13 @@
 .mixedPosition {
   background: linear-gradient(90deg, #39a86b 50%, #e0a916 50%);
 }
+.positionDevelopment { display: grid; gap: 8px; padding: 10px 0; }
+.positionDevelopment h3, .positionDevelopment p { margin: 0; }
+.positionBar { display: flex; height: 18px; border-radius: 4px; overflow: hidden; margin-top: 4px; }
+.positionValues { display: flex; flex-wrap: wrap; gap: 4px 12px; list-style: none; padding: 0; margin: 4px 0 0; }
+.positionValues li { display: flex; align-items: center; gap: 4px; }
+.positionValues i { width: 9px; height: 9px; border-radius: 2px; }
+.scatterGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px; }
+.scatterGrid article { min-width: 0; border: 1px solid var(--line); padding: 8px; }
+.scatterGrid h4 { margin: 0; }
+.scatterGrid svg { display: block; width: 100%; }

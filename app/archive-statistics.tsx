@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import archiveStyles from './historical-archive.module.css';
 import styles from './competition-view.module.css';
 
 export type ArchiveGoal = { name: string; count: number; route?: string };
@@ -22,6 +23,7 @@ export type ArchiveMatch = {
   for: number;
   against: number;
   completeRegistration: boolean;
+  goalSteps?: { quarter: number; difference: number }[];
   competition?: string;
   unfinished?: boolean;
   quarters: ArchiveQuarter[];
@@ -39,9 +41,172 @@ const sum = (values: (number | null)[]) => values.every(value => value === null)
   ? null : values.reduce<number>((total, value) => total + (value ?? 0), 0);
 const fieldLines = ['Verdediging', 'Middenveld', 'Aanval', 'Middenveld / aanval'];
 const summaryLine = (line: string) => line.endsWith(' middenveld') ? 'Middenveld' : line;
+
+const positionSeries = [
+  ['Keeper', '#555'], ['Verdediging', '#3077c9'], ['Middenveld', '#39a86b'],
+  ['Aanval', '#e0a916'], ['Middenveld / aanval', '#7845a5'], ['Onbekend', '#777'],
+] as const;
+const percent = new Intl.NumberFormat('nl-NL', { style: 'percent', maximumFractionDigits: 1 });
+
+function PositionDevelopment({ matches, player }: { matches: ArchiveMatch[]; player: string }) {
+  const seasons = new Map<string, Map<string, number>>();
+  for (const match of matches) for (const quarter of match.quarters) {
+    const position = quarter.lineup.find(entry => playerKey(entry.name) === player && entry.line !== 'Bank');
+    if (!position || quarter.minutes <= 0) continue;
+    const line = summaryLine(position.line);
+    const label = positionSeries.some(([name]) => name === line) ? line : 'Onbekend';
+    const minutes = seasons.get(match.season) ?? new Map<string, number>();
+    minutes.set(label, (minutes.get(label) ?? 0) + quarter.minutes);
+    seasons.set(match.season, minutes);
+  }
+  return <section className={archiveStyles.positionDevelopment}>
+    <h3>Positieontwikkeling per seizoen</h3>
+    <p>Verdeling van de geregistreerde speelminuten binnen de gekozen filters.</p>
+    {!seasons.size && <p>Geen speelminuten met positie voor deze selectie.</p>}
+    {[...seasons].sort(([a], [b]) => a.localeCompare(b)).map(([season, minutes]) => {
+      const total = [...minutes.values()].reduce((sum, value) => sum + value, 0);
+      const segments = positionSeries.flatMap(([label, color]) => {
+        const value = minutes.get(label);
+        return value ? [{ label, color, share: value / total }] : [];
+      });
+      return <div key={season}>
+        <strong>{season} · {number.format(total)} min.</strong>
+        <div className={archiveStyles.positionBar} aria-hidden="true">
+          {segments.map(({ label, color, share }) => <span key={label} style={{ width: `${share * 100}%`, backgroundColor: color }} />)}
+        </div>
+        <ul className={archiveStyles.positionValues}>
+          {segments.map(({ label, color, share }) => <li key={label}>
+            <i aria-hidden="true" style={{ backgroundColor: color }} />{label} {percent.format(share)}
+          </li>)}
+        </ul>
+      </div>;
+    })}
+  </section>;
+}
 const goalsForPlayer = (quarter: ArchiveQuarter, player: string) => quarter.goals?.reduce(
   (total, goal) => total + (playerKey(goal.name) === player ? goal.count : 0), 0
 ) ?? null;
+
+export function ArchiveScoreStatistics({ matches }: { matches: ArchiveMatch[] }) {
+  const comebacks = new Map<number, [number, number]>();
+  const lostLeads = new Map<number, [number, number]>();
+  let byGoal = 0;
+  let byQuarter = 0;
+  for (const match of matches) {
+    let scores: number[] = [];
+    if (match.goalSteps) {
+      scores = [...match.goalSteps].sort((a, b) => a.quarter - b.quarter).map(goal => goal.difference);
+      byGoal++;
+    } else {
+      const quarters = [1, 2, 3, 4].map(number => match.quarters.find(quarter => quarter.number === number));
+      if (!quarters.every(quarter => quarter && quarter.for !== null && quarter.against !== null)) continue;
+      const totals = quarters.reduce(([gf, ga], quarter) => [gf + quarter!.for!, ga + quarter!.against!], [0, 0]);
+      if (totals[0] !== match.for || totals[1] !== match.against) continue;
+      scores = quarters.map(quarter => quarter!.for! - quarter!.against!);
+      byQuarter++;
+    }
+    if (match.for < match.against) continue;
+    let difference = 0;
+    let deficit = 0;
+    let lead = 0;
+    let erasedLead = 0;
+    for (const step of scores) {
+      difference += step;
+      deficit = Math.max(deficit, -difference);
+      lead = Math.max(lead, difference);
+      if (difference <= 0) {
+        erasedLead = Math.max(erasedLead, lead);
+        lead = 0;
+      }
+    }
+    const outcome = match.for === match.against ? 0 : 1;
+    for (const [table, size] of [[comebacks, deficit], [lostLeads, erasedLead]] as const) {
+      if (!size) continue;
+      const row = table.get(size) ?? [0, 0];
+      row[outcome]++;
+      table.set(size, row);
+    }
+  }
+  const rows = (counts: Map<number, [number, number]>) => [...counts].sort(([a], [b]) => a - b)
+    .map(([size, [draws, wins]]) => ({ key: String(size), cells: [size, draws, wins, draws + wins] }));
+  return <div className="archive-score-statistics">
+    <p>{byGoal + byQuarter} wedstrijden met bekend scoreverloop ({byGoal} per goal, {byQuarter} per kwart). Bij kwartstanden tellen alleen verschillen die aan het einde van een kwart zichtbaar zijn.</p>
+    <h3>Teruggekomen van een achterstand</h3>
+    <Table headers={['Grootste achterstand', 'Gelijk', 'Gewonnen', 'Totaal']} rows={rows(comebacks)} />
+    <h3>Voorsprong uit handen gegeven</h3>
+    <p>Per wedstrijd telt de grootste voorsprong die volledig verdween. Bij winst heeft het team daarna opnieuw de leiding genomen.</p>
+    <Table headers={['Grootste verspeelde voorsprong', 'Gelijk', 'Gewonnen', 'Totaal']} rows={rows(lostLeads)} />
+    <PositionScoreCharts matches={matches} />
+  </div>;
+}
+
+function PositionScoreCharts({ matches }: { matches: ArchiveMatch[] }) {
+  const lines = [
+    ['Keeper', 'Keeper', '#555'],
+    ['Verdediging', 'Verdediger', '#3077c9'],
+    ['Middenveld', 'Middenvelder', '#23794d'],
+    ['Aanval', 'Aanvaller', '#946500'],
+  ] as const;
+  type Point = { name: string; quarters: number; scored: number; conceded: number };
+  const groups = new Map<string, Map<string, Point>>(lines.map(([line]) => [line, new Map()]));
+  for (const match of matches) for (const quarter of match.quarters) {
+    if (quarter.number === null || quarter.for === null || quarter.against === null) continue;
+    const seen = new Set<string>();
+    for (const entry of quarter.lineup) {
+      const line = summaryLine(entry.line);
+      const group = groups.get(line);
+      const key = playerKey(entry.name);
+      const assignment = `${line}:${key}`;
+      if (!key || !group || seen.has(assignment)) continue;
+      seen.add(assignment);
+      const point = group.get(key) ?? { name: entry.name, quarters: 0, scored: 0, conceded: 0 };
+      point.quarters++;
+      point.scored += quarter.for;
+      point.conceded += quarter.against;
+      group.set(key, point);
+    }
+  }
+  const charts = lines.map(([line, label, color]) => ({
+    label, color,
+    points: [...groups.get(line)!.values()].filter(point => point.quarters >= 10)
+      .sort((a, b) => a.name.localeCompare(b.name, 'nl')),
+  }));
+  const allPoints = charts.flatMap(chart => chart.points);
+  const xMax = Math.max(1, ...allPoints.map(point => Math.ceil(point.scored / point.quarters)));
+  const yMax = Math.max(1, ...allPoints.map(point => Math.ceil(point.conceded / point.quarters)));
+  const x = (value: number) => 63 + value / xMax * 329;
+  const y = (value: number) => 25 + value / yMax * 177;
+  return <section>
+    <h3>Gemiddelde kwartscore per positie</h3>
+    <p>Alle afgelopen wedstrijden, minimaal 10 kwarten per speler op die positie met doelpunten voor én tegen geregistreerd. De gecombineerde Excel-positie Middenveld / aanval is niet eenduidig en telt hier niet mee.</p>
+    <div className={archiveStyles.scatterGrid}>{charts.map(({ label, color, points }) =>
+      <article key={label}>
+        <h4>{label}</h4>
+        <svg viewBox="0 0 425 245" role="img" aria-label={`Gemiddelde teamgoals voor en tegen per kwart als ${label.toLowerCase()}. Exacte waarden staan onder het diagram.`}>
+          {[0, 1, 2, 3, 4].map(tick => {
+            const gx = x(xMax * tick / 4), gy = y(yMax * tick / 4);
+            return <g key={tick} fontSize="10" fill="currentColor">
+              <path d={`M${gx} 25V202 M63 ${gy}H392`} stroke="var(--line)" />
+              <text x={gx} y="216" textAnchor="middle">{number.format(xMax * tick / 4)}</text>
+              <text x="54" y={gy + 3} textAnchor="end">{number.format(yMax * tick / 4)}</text>
+            </g>;
+          })}
+          <text x="227" y="239" fontSize="11" textAnchor="middle">Doelpunten voor / kwart →</text>
+          <text transform="translate(16 113) rotate(-90)" fontSize="11" textAnchor="middle">Doelpunten tegen / kwart</text>
+          {points.map((point, index) => <g key={point.name} transform={`translate(${x(point.scored / point.quarters)} ${y(point.conceded / point.quarters)})`}>
+            <title>{point.name} · {point.quarters} kwarten · {number.format(point.scored / point.quarters)} voor · {number.format(point.conceded / point.quarters)} tegen</title>
+            <circle r="8" fill={color} stroke="white" />
+            <text fill="white" textAnchor="middle" y="3" fontSize="8">{index + 1}</text>
+          </g>)}
+        </svg>
+        <Table headers={['Speler', 'Kwarten', 'Gem. voor', 'Gem. tegen']} rows={points.map((point, index) => ({
+          key: point.name,
+          cells: [`${index + 1}. ${point.name}`, point.quarters, number.format(point.scored / point.quarters), number.format(point.conceded / point.quarters)],
+        }))} />
+      </article>
+    )}</div>
+  </section>;
+}
 
 function Table({ headers, rows }: { headers: string[]; rows: { key: string; cells: React.ReactNode[] }[] }) {
   return <div className={styles.tableScroll}>
@@ -84,8 +249,6 @@ export function ArchiveTeamStatistics({ matches, onPlayer }: { matches: ArchiveM
     return (sort.descending ? -difference : difference) || String(a.values[0]).localeCompare(String(b.values[0]), 'nl');
   });
   return <>
-    <p>Alle seizoenen samen. Minuten zijn gebaseerd op geregistreerde posities. Het tempo per 60 minuten telt veldkwarten met een doelpuntenregistratie. Wedstrijdtotaal zonder kwartverdeling telt mee bij Goals.</p>
-    <p>Bij Noud telt dit overzicht alleen wedstrijden met vier geregistreerde opstellingen en een volledige doelpuntenregistratie. Zijn persoonlijke statistieken bevatten ook de extra registraties.</p>
     <div className={styles.tableScroll}><table className={styles.standings}>
       <thead><tr>{columns.map((label, index) => <th key={label} scope="col"
         aria-sort={sort.column === index ? (sort.descending ? 'descending' : 'ascending') : 'none'}>
@@ -173,6 +336,7 @@ export function ArchivePlayerStatistics({ matches, player }: { matches: ArchiveM
         quarter.lineup.some(entry => playerKey(entry.name) === player && entry.line !== 'Bank')
       ).map(quarter => quarter.minutes))), display(sum(match.quarters.map(quarter => goalsForPlayer(quarter, player))))],
     }))} />}
+    {tab === 'Posities' && <PositionDevelopment matches={selected} player={player} />}
     {(tab === 'Posities' || tab === 'Combinaties') && <>
       <p>Voor en tegen tellen de geregistreerde kwartscores bij deze positie of combinatie.</p>
       <Table headers={[tab === 'Posities' ? 'Positie' : 'Linie en medespelers', 'Kwarten', 'Minuten', 'Goals', 'Voor', 'Tegen']}
